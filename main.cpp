@@ -1,8 +1,17 @@
 #include "our_gl.h"
 #include "model.h"
+#include "raytracer.h"
+#include <memory>
 
 extern mat<4,4> ModelView, Perspective; // "OpenGL" state matrices and
 extern std::vector<double> zbuffer;     // the depth buffer
+
+// 渲染模式枚举
+enum RenderMode {
+    RASTERIZATION,  // 光栅化模式
+    RAYTRACING,     // 光线追踪模式
+    HYBRID          // 混合模式
+};
 
 struct PhongShader : IShader {
     const Model &model;
@@ -38,15 +47,34 @@ struct PhongShader : IShader {
         double diffuse  = 1.*std::max(0., n * l);                 // diffuse light intensity
         double specular = (.5+2.*sample2D(model.specular(), uv)[0]/255.) * std::pow(std::max(r.z, 0.), 35);  // specular intensity, note that the camera lies on the z-axis (in eye coordinates), therefore simple r.z, since (0,0,1)*(r.x, r.y, r.z) = r.z
         TGAColor gl_FragColor = sample2D(model.diffuse(), uv);
-        for (int channel : {0,1,2})
+        for (int channel : {0,1,2}) 
             gl_FragColor[channel] = std::min<int>(255, gl_FragColor[channel]*(ambient + diffuse + specular));
         return {false, gl_FragColor};                             // do not discard the pixel
     }
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " obj/model.obj" << std::endl;
+    // 默认渲染模式为光线追踪
+    RenderMode render_mode = RAYTRACING;
+    int model_start_index = 1;
+    
+    // 解析命令行参数
+    if (argc > 1) {
+        std::string arg = argv[1];
+        if (arg == "-raster") {
+            render_mode = RASTERIZATION;
+            model_start_index = 2;
+        } else if (arg == "-raytrace") {
+            render_mode = RAYTRACING;
+            model_start_index = 2;
+        } else if (arg == "-hybrid") {
+            render_mode = HYBRID;
+            model_start_index = 2;
+        }
+    }
+    
+    if (model_start_index >= argc) {
+        std::cerr << "Usage: " << argv[0] << " [-raster|-raytrace|-hybrid] obj/model.obj [obj/model2.obj ...]" << std::endl;
         return 1;
     }
 
@@ -57,24 +85,70 @@ int main(int argc, char** argv) {
     constexpr vec3 center{ 0, 0, 0}; // camera direction
     constexpr vec3     up{ 0, 1, 0}; // camera up vector
 
-    lookat(eye, center, up);                                   // build the ModelView   matrix
-    init_perspective(norm(eye-center));                        // build the Perspective matrix
-    init_viewport(width/16, height/16, width*7/8, height*7/8); // build the Viewport    matrix
-    init_zbuffer(width, height);
-    TGAImage framebuffer(width, height, TGAImage::RGB, {177, 195, 209, 255});
+    if (render_mode == RASTERIZATION) {
+        lookat(eye, center, up);                                   // build the ModelView   matrix
+        init_perspective(norm(eye-center));                        // build the Perspective matrix
+        init_viewport(width/16, height/16, width*7/8, height*7/8); // build the Viewport    matrix
+        init_zbuffer(width, height);
+        TGAImage framebuffer(width, height, TGAImage::RGB, {177, 195, 209, 255});
 
-    for (int m=1; m<argc; m++) {                    // iterate through all input objects
-        Model model(argv[m]);                       // load the data
-        PhongShader shader(light, model);
-        for (int f=0; f<model.nfaces(); f++) {      // iterate through all facets
-            Triangle clip = { shader.vertex(f, 0),  // assemble the primitive
-                              shader.vertex(f, 1),
-                              shader.vertex(f, 2) };
-            rasterize(clip, shader, framebuffer);   // rasterize the primitive
+        for (int m=model_start_index; m<argc; m++) {                    // iterate through all input objects
+            Model model(argv[m]);                       // load the data
+            PhongShader shader(light, model);
+            for (int f=0; f<model.nfaces(); f++) {      // iterate through all facets
+                Triangle clip = { shader.vertex(f, 0),  // assemble the primitive
+                                  shader.vertex(f, 1),
+                                  shader.vertex(f, 2) };
+                rasterize(clip, shader, framebuffer);   // rasterize the primitive
+            }
         }
+
+        framebuffer.write_tga_file("framebuffer.tga");
+    } else {
+        // 光线追踪模式或混合模式
+        
+        // 创建场景
+        HittableList world;
+        std::vector<std::shared_ptr<Light>> lights;
+        
+        // 向场景中添加所有模型的三角形
+        auto material = std::make_shared<Lambertian>(vec3(0.8, 0.8, 0.8));
+        for (int m=model_start_index; m<argc; m++) {                    // iterate through all input objects
+            Model model(argv[m]);                       // load the data
+            for (int f=0; f<model.nfaces(); f++) {      // iterate through all facets
+                std::vector<int> face = model.face(f);
+                vec3 v0 = model.vert(face[0]);
+                vec3 v1 = model.vert(face[1]);
+                vec3 v2 = model.vert(face[2]);
+                world.add(std::make_shared<Triangle>(v0, v1, v2, material));
+            }
+        }
+        
+        // 添加一个光源
+        auto light_material = std::make_shared<Emissive>(vec3(1.0, 1.0, 1.0), 10.0);
+        auto light_sphere = std::make_shared<Sphere>(vec3(2, 3, 0), 0.5, light_material);
+        world.add(light_sphere);
+        
+        // 将光源添加到光源列表
+        auto point_light = std::make_shared<PointLight>(vec3(2, 3, 0), vec3(1.0, 1.0, 1.0), 10.0);
+        lights.push_back(point_light);
+        
+        // 创建相机
+        Camera cam(eye, center, up, 45.0, static_cast<double>(width)/height);
+        
+        // 创建渲染器
+        Renderer renderer(width, height, 16, 8);
+        
+        // 初始化帧缓冲区
+        TGAImage framebuffer;
+        
+        // 渲染场景
+        renderer.render(cam, world, lights, framebuffer);
+        
+        // 输出图像
+        framebuffer.write_tga_file("framebuffer.tga");
     }
 
-    framebuffer.write_tga_file("framebuffer.tga");
     return 0;
 }
 
