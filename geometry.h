@@ -2,11 +2,28 @@
 #include <cmath>
 #include <cassert>
 #include <iostream>
+#include "error_handling.h"
 
 template<int n> struct vec {
     double data[n] = {0};
-    double& operator[](const int i)       { assert(i>=0 && i<n); return data[i]; }
-    double  operator[](const int i) const { assert(i>=0 && i<n); return data[i]; }
+    double& operator[](const int i) {
+        if (i < 0 || i >= n) {
+            std::stringstream ss;
+            ss << "Vector index out of range: " << i << ", size: " << n;
+            ErrorHandler::get_instance().log(ErrorLevel::ERROR, "vec", ss.str());
+            throw ParameterException("index", ss.str());
+        }
+        return data[i];
+    }
+    double  operator[](const int i) const {
+        if (i < 0 || i >= n) {
+            std::stringstream ss;
+            ss << "Vector index out of range: " << i << ", size: " << n;
+            ErrorHandler::get_instance().log(ErrorLevel::ERROR, "vec", ss.str());
+            throw ParameterException("index", ss.str());
+        }
+        return data[i];
+    }
 };
 
 template<int n> double operator*(const vec<n>& lhs, const vec<n>& rhs) {
@@ -89,8 +106,24 @@ template<int n> struct dt;
 template<int nrows,int ncols> struct mat {
     vec<ncols> rows[nrows] = {{}};
 
-          vec<ncols>& operator[] (const int idx)       { assert(idx>=0 && idx<nrows); return rows[idx]; }
-    const vec<ncols>& operator[] (const int idx) const { assert(idx>=0 && idx<nrows); return rows[idx]; }
+          vec<ncols>& operator[] (const int idx) {
+              if (idx < 0 || idx >= nrows) {
+                  std::stringstream ss;
+                  ss << "Matrix row index out of range: " << idx << ", rows: " << nrows;
+                  ErrorHandler::get_instance().log(ErrorLevel::ERROR, "mat", ss.str());
+                  throw ParameterException("row index", ss.str());
+              }
+              return rows[idx];
+          }
+    const vec<ncols>& operator[] (const int idx) const {
+              if (idx < 0 || idx >= nrows) {
+                  std::stringstream ss;
+                  ss << "Matrix row index out of range: " << idx << ", rows: " << nrows;
+                  ErrorHandler::get_instance().log(ErrorLevel::ERROR, "mat", ss.str());
+                  throw ParameterException("row index", ss.str());
+              }
+              return rows[idx];
+          }
 
     double det() const {
         return dt<ncols>::det(*this);

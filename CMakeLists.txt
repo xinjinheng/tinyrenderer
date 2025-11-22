@@ -21,9 +21,34 @@ endif()
 
 find_package(OpenMP COMPONENTS CXX)
 
-set(SOURCES main.cpp our_gl.cpp model.cpp tgaimage.cpp)
+# 添加头文件目录
+include_directories(${PROJECT_SOURCE_DIR})
 
-add_executable(${PROJECT_NAME} ${SOURCES})
+# 源文件
+set(SOURCES main.cpp our_gl.cpp model.cpp tgaimage.cpp error_handling.cpp)
+
+# 头文件
+set(HEADERS geometry.h model.h tgaimage.h our_gl.h error_handling.h error_handling.tpp)
+
+add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
 target_link_libraries(${PROJECT_NAME} PRIVATE $<$<BOOL:${OpenMP_CXX_FOUND}>:OpenMP::OpenMP_CXX>)
+
+# 单元测试支持
+option(BUILD_TESTS "Build unit tests" OFF)
+if(BUILD_TESTS)
+  find_package(GTest REQUIRED)
+  include_directories(${GTEST_INCLUDE_DIRS})
+  
+  set(TEST_SOURCES tests/test_error_handling.cpp tests/test_file_operations.cpp tests/test_memory_management.cpp tests/test_render_pipeline.cpp)
+  add_executable(tinyrenderer_tests ${TEST_SOURCES} ${SOURCES} ${HEADERS})
+  
+  # 排除main.cpp中的main函数
+  set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS "TESTING")
+  
+  target_link_libraries(tinyrenderer_tests PRIVATE ${GTEST_BOTH_LIBRARIES} $<$<BOOL:${OpenMP_CXX_FOUND}>:OpenMP::OpenMP_CXX>)
+  
+  enable_testing()
+  add_test(NAME tinyrenderer_tests COMMAND tinyrenderer_tests)
+endif()
 
 file(GENERATE OUTPUT .gitignore CONTENT "*")
