@@ -2,11 +2,22 @@
 #include <cmath>
 #include <cassert>
 #include <iostream>
+#include "error_handling.h"
 
 template<int n> struct vec {
     double data[n] = {0};
-    double& operator[](const int i)       { assert(i>=0 && i<n); return data[i]; }
-    double  operator[](const int i) const { assert(i>=0 && i<n); return data[i]; }
+    double& operator[](const int i)       {
+        if (i < 0 || i >= n) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: " + std::to_string(n) + ")");
+        }
+        return data[i];
+    }
+    double  operator[](const int i) const {
+        if (i < 0 || i >= n) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: " + std::to_string(n) + ")");
+        }
+        return data[i];
+    }
 };
 
 template<int n> double operator*(const vec<n>& lhs, const vec<n>& rhs) {
@@ -50,20 +61,50 @@ template<int n> std::ostream& operator<<(std::ostream& out, const vec<n>& v) {
 
 template<> struct vec<2> {
     double x = 0, y = 0;
-    double& operator[](const int i)       { assert(i>=0 && i<2); return i ? y : x; }
-    double  operator[](const int i) const { assert(i>=0 && i<2); return i ? y : x; }
+    double& operator[](const int i)       {
+        if (i < 0 || i >= 2) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 2)");
+        }
+        return i ? y : x;
+    }
+    double  operator[](const int i) const {
+        if (i < 0 || i >= 2) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 2)");
+        }
+        return i ? y : x;
+    }
 };
 
 template<> struct vec<3> {
     double x = 0, y = 0, z = 0;
-    double& operator[](const int i)       { assert(i>=0 && i<3); return i ? (1==i ? y : z) : x; }
-    double  operator[](const int i) const { assert(i>=0 && i<3); return i ? (1==i ? y : z) : x; }
+    double& operator[](const int i)       {
+        if (i < 0 || i >= 3) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 3)");
+        }
+        return i ? (1==i ? y : z) : x;
+    }
+    double  operator[](const int i) const {
+        if (i < 0 || i >= 3) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 3)");
+        }
+        return i ? (1==i ? y : z) : x;
+    }
 };
 
 template<> struct vec<4> {
     double x = 0, y = 0, z = 0, w = 0;
-    double& operator[](const int i)       { assert(i>=0 && i<4); return i<2 ? (i ? y : x) : (2==i ? z : w); }
-    double  operator[](const int i) const { assert(i>=0 && i<4); return i<2 ? (i ? y : x) : (2==i ? z : w); }
+    double& operator[](const int i)       {
+        if (i < 0 || i >= 4) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 4)");
+        }
+        return i<2 ? (i ? y : x) : (2==i ? z : w);
+    }
+    double  operator[](const int i) const {
+        if (i < 0 || i >= 4) {
+            THROW_RENDER_EXCEPTION("Vector index out of range: " + std::to_string(i) + " (size: 4)");
+        }
+        return i<2 ? (i ? y : x) : (2==i ? z : w);
+    }
     vec<2> xy()  const { return {x, y};    }
     vec<3> xyz() const { return {x, y, z}; }
 };
@@ -89,8 +130,18 @@ template<int n> struct dt;
 template<int nrows,int ncols> struct mat {
     vec<ncols> rows[nrows] = {{}};
 
-          vec<ncols>& operator[] (const int idx)       { assert(idx>=0 && idx<nrows); return rows[idx]; }
-    const vec<ncols>& operator[] (const int idx) const { assert(idx>=0 && idx<nrows); return rows[idx]; }
+          vec<ncols>& operator[] (const int idx)       {
+        if (idx < 0 || idx >= nrows) {
+            THROW_RENDER_EXCEPTION("Matrix row index out of range: " + std::to_string(idx) + " (rows: " + std::to_string(nrows) + ")");
+        }
+        return rows[idx];
+    }
+    const vec<ncols>& operator[] (const int idx) const {
+        if (idx < 0 || idx >= nrows) {
+            THROW_RENDER_EXCEPTION("Matrix row index out of range: " + std::to_string(idx) + " (rows: " + std::to_string(nrows) + ")");
+        }
+        return rows[idx];
+    }
 
     double det() const {
         return dt<ncols>::det(*this);
