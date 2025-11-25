@@ -21,9 +21,20 @@ endif()
 
 find_package(OpenMP COMPONENTS CXX)
 
-set(SOURCES main.cpp our_gl.cpp model.cpp tgaimage.cpp)
+# 查找Google Test
+find_package(GTest REQUIRED)
+include_directories(${GTEST_INCLUDE_DIRS})
+
+set(SOURCES main.cpp our_gl.cpp model.cpp tgaimage.cpp error_handling.cpp)
 
 add_executable(${PROJECT_NAME} ${SOURCES})
 target_link_libraries(${PROJECT_NAME} PRIVATE $<$<BOOL:${OpenMP_CXX_FOUND}>:OpenMP::OpenMP_CXX>)
+
+# 添加测试可执行文件
+add_executable(tinyrenderer_test test_error_handling.cpp error_handling.cpp)
+target_link_libraries(tinyrenderer_test PRIVATE ${GTEST_LIBRARIES} pthread $<$<BOOL:${OpenMP_CXX_FOUND}>:OpenMP::OpenMP_CXX>)
+
+# 添加测试
+add_test(NAME TinyRendererTest COMMAND tinyrenderer_test)
 
 file(GENERATE OUTPUT .gitignore CONTENT "*")
