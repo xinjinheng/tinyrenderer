@@ -1,5 +1,6 @@
 #include "geometry.h"
 #include "tgaimage.h"
+#include "error_handling.h"
 
 class Model {
     std::vector<vec4> verts = {};    // array of vertices        ┐ generally speaking, these arrays
@@ -13,6 +14,7 @@ class Model {
     TGAImage specularmap = {};       // specular texture
 public:
     Model(const std::string filename);
+    ~Model();
     int nverts() const; // number of vertices
     int nfaces() const; // number of triangles
     vec4 vert(const int i) const;                          // 0 <= i < nverts()

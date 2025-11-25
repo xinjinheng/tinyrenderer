@@ -1,5 +1,13 @@
-#include "our_gl.h"
+#include <iostream>
+#include <vector>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <algorithm>
+#include "tgaimage.h"
 #include "model.h"
+#include "our_gl.h"
+#include "error_handling.h"
 
 extern mat<4,4> ModelView, Perspective; // "OpenGL" state matrices and
 extern std::vector<double> zbuffer;     // the depth buffer
@@ -45,36 +53,102 @@ struct PhongShader : IShader {
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " obj/model.obj" << std::endl;
-        return 1;
-    }
+    try {
+        // 初始化日志系统
+        Logger::getInstance().setLogLevel(LogLevel::INFO);
+        Logger::getInstance().setLogFile("tinyrenderer.log");
+        
+        // 初始化渲染监控
+        RenderMonitor::getInstance().setRenderTimeout(300); // 5分钟超时
+        
+        LOG_INFO("Main", "TinyRenderer started");
+        
+        // 处理命令行参数
+        if (argc < 2) {
+            LOG_ERROR("Main", "Usage: " << argv[0] << " obj/model.obj [config.json]");
+            std::cerr << "Usage: " << argv[0] << " obj/model.obj [config.json]" << std::endl;
+            return 1;
+        }
+        
+        // 验证输入文件格式
+        std::string modelPath = argv[1];
+        if (modelPath.substr(modelPath.find_last_of(".") + 1) != "obj") {
+            LOG_ERROR("Main", "Unsupported model file format: " << modelPath);
+            std::cerr << "Error: Unsupported model file format. Please provide an .obj file." << std::endl;
+            return 1;
+        }
+        
+        // 加载配置文件（如果提供）
+        if (argc >= 3) {
+            std::string configPath = argv[2];
+            if (configPath.substr(configPath.find_last_of(".") + 1) != "json") {
+                LOG_WARN("Main", "Unsupported config file format: " << configPath << ", using default settings");
+            } else {
+                try {
+                    // TODO: 实现JSON配置文件加载
+                    LOG_INFO("Main", "Loading config file: " << configPath);
+                } catch (const std::exception& e) {
+                    LOG_ERROR("Main", "Failed to load config file: " << e.what() << ", using default settings");
+                }
+            }
+        }
+        
+        // 加载模型
+        LOG_INFO("Main", "Loading model: " << modelPath);
+        Model model(modelPath.c_str());
+        LOG_INFO("Main", "Model loaded successfully: " << model.nverts() << " vertices, " << model.nfaces() << " faces");
 
-    constexpr int width  = 800;      // output image size
-    constexpr int height = 800;
-    constexpr vec3  light{ 1, 1, 1}; // light source
-    constexpr vec3    eye{-1, 0, 2}; // camera position
-    constexpr vec3 center{ 0, 0, 0}; // camera direction
-    constexpr vec3     up{ 0, 1, 0}; // camera up vector
+        constexpr int width  = 800;      // output image size
+        constexpr int height = 800;
+        constexpr vec3  light{ 1, 1, 1}; // light source
+        constexpr vec3    eye{-1, 0, 2}; // camera position
+        constexpr vec3 center{ 0, 0, 0}; // camera direction
+        constexpr vec3     up{ 0, 1, 0}; // camera up vector
 
-    lookat(eye, center, up);                                   // build the ModelView   matrix
-    init_perspective(norm(eye-center));                        // build the Perspective matrix
-    init_viewport(width/16, height/16, width*7/8, height*7/8); // build the Viewport    matrix
-    init_zbuffer(width, height);
-    TGAImage framebuffer(width, height, TGAImage::RGB, {177, 195, 209, 255});
+        lookat(eye, center, up);                                   // build the ModelView   matrix
+        init_perspective(norm(eye-center));                        // build the Perspective matrix
+        init_viewport(width/16, height/16, width*7/8, height*7/8); // build the Viewport    matrix
+        init_zbuffer(width, height);
+        TGAImage framebuffer(width, height, TGAImage::RGB, {177, 195, 209, 255});
 
-    for (int m=1; m<argc; m++) {                    // iterate through all input objects
-        Model model(argv[m]);                       // load the data
+        LOG_INFO("Main", "Starting rendering");
+        RenderMonitor::getInstance().startRender();
+        
         PhongShader shader(light, model);
         for (int f=0; f<model.nfaces(); f++) {      // iterate through all facets
+            // 检查渲染超时
+            if (RenderMonitor::getInstance().isRenderTimeout()) {
+                LOG_ERROR("Main", "Render timeout detected, stopping");
+                break;
+            }
+            
             Triangle clip = { shader.vertex(f, 0),  // assemble the primitive
                               shader.vertex(f, 1),
                               shader.vertex(f, 2) };
             rasterize(clip, shader, framebuffer);   // rasterize the primitive
         }
-    }
+        
+        RenderMonitor::getInstance().stopRender();
+        LOG_INFO("Main", "Rendering completed in " << RenderMonitor::getInstance().getRenderTime() << " seconds");
 
-    framebuffer.write_tga_file("framebuffer.tga");
-    return 0;
+        // 保存输出图像
+        LOG_INFO("Main", "Saving output image: framebuffer.tga");
+        framebuffer.write_tga_file("framebuffer.tga");
+        
+        LOG_INFO("Main", "TinyRenderer exited successfully");
+        return 0;
+    } catch (const TinyRendererException& e) {
+        LOG_FATAL("Main", "TinyRenderer exception: " << e.what());
+        std::cerr << "Error: " << e.what() << std::endl;
+        return 1;
+    } catch (const std::exception& e) {
+        LOG_FATAL("Main", "Standard exception: " << e.what());
+        std::cerr << "Error: " << e.what() << std::endl;
+        return 1;
+    } catch (...) {
+        LOG_FATAL("Main", "Unknown exception occurred");
+        std::cerr << "Error: Unknown exception occurred" << std::endl;
+        return 1;
+    }
 }
 
